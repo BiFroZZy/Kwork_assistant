@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Kwork Assistant",
+  "version": "0.1.0",
+  "description": "Локальный помощник для откликов на выбранные проекты Kwork",
+  "permissions": ["alarms", "storage", "tabs"],
+  "host_permissions": [
+    "https://kwork.ru/*",
+    "https://www.kwork.ru/*",
+    "http://127.0.0.1:8080/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Kwork Assistant",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [{
+    "matches": ["https://kwork.ru/projects*", "https://www.kwork.ru/projects*", "https://kwork.ru/new_offer*", "https://www.kwork.ru/new_offer*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
+}

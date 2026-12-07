@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kwork Assistant</title>
+<style>
+  body{font:14px system-ui,sans-serif;width:280px;padding:14px;color:#18212b}h1{font-size:17px;margin:0 0 10px}p{line-height:1.45;color:#536273}button{width:100%;padding:10px;border:0;border-radius:7px;background:#1769aa;color:#fff;font:inherit;cursor:pointer;margin:4px 0}button.stop{background:#a32222}#status{margin-top:10px}
+</style>
+<h1>Помощник Kwork</h1>
+<p>Когда включено, проверяет открытую страницу биржи раз в 2 минуты. После обнаружения проект ждёт 1 минуту. На странице предложения расширение заполняет поля, но не отправляет отклик. Дневного лимита обработок нет. Очередь показывает проекты, которые ещё ожидают задержку.</p>
+<button id="toggle">Загрузка…</button>
+<div id="status"></div>
+<script src="popup.js"></script>
+</html>
