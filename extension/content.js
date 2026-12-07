@@ -26,9 +26,10 @@ function scanProjects() {
     if (!match || seen.has(match[1])) continue;
     seen.add(match[1]);
     const title = (anchor.innerText || anchor.textContent || "").trim();
-    const summary = (cardFor(anchor).innerText || "").trim().slice(0, 4500);
+    const card = cardFor(anchor);
+    const summary = (card.innerText || "").trim().slice(0, 4500);
     if (!title) continue;
-    sendRuntimeMessage({ type: "discover", id: match[1], title, summary, ...budgetFromText(`${title}\n${summary}`) });
+    sendRuntimeMessage({ type: "discover", id: match[1], title, summary, ...budgetFromText(`${title}\n${summary}`, card) });
   }
 }
 
@@ -40,11 +41,20 @@ if (location.pathname === "/projects" || location.pathname === "/projects/") {
   }).observe(document.body, { childList: true, subtree: true });
 }
 
-function budgetFromText(text) {
-  const desired = text.match(/(?:Желаемый\s+бюджет(?:\s+покупателя)?|Цена)\s*:?\s*до\s*:?\s*([\d\s.,]+)/i);
-  const maximum = text.match(/(?:Допустимый(?:\s+бюджет)?|Максимальный(?:\s+бюджет)?|Максимальная\s+цена)\s*:?\s*до\s*:?\s*([\d\s.,]+)/i);
+function budgetFromText(text, card = null) {
+  const desired = text.match(/(?:Желаемый\s+бюджет(?:\s+покупателя)?|Цена|Бюджет(?:\s+покупателя|\s+проекта)?)\s*:?\s*(?:до\s*:?\s*)?([\d\s.,]+)/i);
+  const maximum = text.match(/(?:Допустимый(?:\s+бюджет)?|Максимальный(?:\s+бюджет)?|Максимальная\s+цена)\s*:?\s*(?:до\s*:?\s*)?([\d\s.,]+)/i);
   const number = (match) => match ? Number(match[1].replace(/\D/g, "")) || 0 : 0;
-  return { desiredPrice: number(desired), maxPrice: number(maximum) };
+  const amountFromElement = (element) => {
+    const match = (element?.innerText || element?.textContent || "").match(/\d[\d\s\u00a0.,]*/);
+    return match ? Number(match[0].replace(/\D/g, "")) || 0 : 0;
+  };
+  const desiredElement = card?.querySelector(".wants-card__price, .want-card__price");
+  const maximumElement = card?.querySelector(".wants-card__description-higher-price, .want-card__description-higher-price");
+  return {
+    desiredPrice: number(desired) || amountFromElement(desiredElement),
+    maxPrice: number(maximum) || amountFromElement(maximumElement)
+  };
 }
 
 async function captureSellerProfile() {
@@ -83,7 +93,7 @@ async function sendProjectDetails() {
   if (enabled !== true) return;
   const text = (document.querySelector("main")?.innerText || document.body.innerText || "").trim();
   const title = (document.querySelector(".wants-card__header-title")?.innerText || document.querySelector("main h1")?.innerText || document.querySelector("main h2")?.innerText || document.title || "").trim();
-  const budget = budgetFromText(text);
+  const budget = budgetFromText(text, document.querySelector("#app-want-page .want-card, .want-card"));
   const isQueuedForToday = record?.day === moscowDate() && record.attempted?.includes(match[1]);
   if (!isQueuedForToday) {
     const discovery = await chrome.runtime.sendMessage({
@@ -221,7 +231,10 @@ async function fillOffer() {
     if (!projectName || !projectDescription) {
       return { ok: false, message: "Не удалось прочитать название или описание проекта на этой форме." };
     }
-    const budget = budgetFromText(pageText);
+      const budget = budgetFromText(pageText, projectCard);
+      if (!budget.desiredPrice && !budget.maxPrice && Number(saved?.offer?.price) > 0) {
+        budget.maxPrice = Number(saved.offer.price);
+      }
     try {
       const result = await chrome.runtime.sendMessage({
         type: "previewOffer",
