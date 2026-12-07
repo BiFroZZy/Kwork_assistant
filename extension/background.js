@@ -1,7 +1,6 @@
 const API = "http://127.0.0.1:8080";
-const DAILY_LIMIT = Number.POSITIVE_INFINITY;
 const REFRESH_ALARM = "kwork-refresh-projects";
-const OFFER_PROMPT_VERSION = 4;
+const OFFER_PROMPT_VERSION = 5;
 let cachedKeywords = null;
 let minimumProjectBudget = 2000;
 let keywordsLoadedAt = 0;
@@ -31,6 +30,7 @@ async function isEnabled() {
 }
 
 async function requestOffer(input) {
+  const { sellerProfileContext } = await chrome.storage.local.get("sellerProfileContext");
   const response = await fetch(`${API}/automation/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -39,7 +39,9 @@ async function requestOffer(input) {
       title: String(input.title || "").slice(0, 500),
       description: String(input.description || "").slice(0, 12000),
       desiredPrice: Number(input.desiredPrice || 0),
-      maxPrice: Number(input.maxPrice || 0)
+      maxPrice: Number(input.maxPrice || 0),
+      profileSkills: String(sellerProfileContext?.skills || "").slice(0, 2000),
+      profileAbout: String(sellerProfileContext?.about || "").slice(0, 3000)
     })
   });
   if (!response.ok) throw new Error(await response.text());
@@ -96,8 +98,6 @@ chrome.runtime.onStartup.addListener(() => Promise.all([ensureRefreshAlarm(), re
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === REFRESH_ALARM) {
     if (!(await isEnabled())) return;
-    const record = await getRecord();
-    if (record.attempted.length + Object.keys(record.queued).length >= DAILY_LIMIT) return;
     const tabs = await chrome.tabs.query({ url: ["https://kwork.ru/projects*", "https://www.kwork.ru/projects*"] });
     for (const tab of tabs) if (tab.id != null) await chrome.tabs.reload(tab.id);
     return;
@@ -108,13 +108,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   const record = await getRecord();
   const project = record.queued[id];
   if (!project || !(await isEnabled())) return;
-  if (record.attempted.length >= DAILY_LIMIT) {
-    delete record.queued[id];
-    await saveRecord(record);
-    return;
-  }
   delete record.queued[id];
-  record.attempted.push(id); // Count every send attempt so retries cannot exceed the daily cap.
+  record.attempted.push(id);
   await saveRecord(record);
   let reusedTab = false;
   if (Number.isInteger(project.sourceTabId)) {
@@ -133,9 +128,35 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "storeSellerProfile") {
+    (async () => {
+      if (!(await isEnabled())) throw new Error("включите расширение перед чтением профиля");
+      const tabURL = new URL(sender.tab?.url || "");
+      const username = String(message.profile?.username || "").trim();
+      if (!["kwork.ru", "www.kwork.ru"].includes(tabURL.hostname) || !/^\/user\/[^/]+\/?$/.test(tabURL.pathname)) {
+        throw new Error("страница не распознана как профиль Kwork");
+      }
+      if (!username || username.length > 100) throw new Error("не удалось определить имя профиля");
+      const profile = {
+        username,
+        skills: String(message.profile?.skills || "").replace(/\s+/g, " ").trim().slice(0, 2000),
+        about: String(message.profile?.about || "").replace(/\s+/g, " ").trim().slice(0, 3000),
+        savedAt: Date.now()
+      };
+      if (!profile.skills && !profile.about) throw new Error("в профиле нет данных о навыках");
+      const { sellerProfileContext } = await chrome.storage.local.get("sellerProfileContext");
+      if (sellerProfileContext?.username && sellerProfileContext.username !== profile.username) {
+        throw new Error("профиль не совпадает с ранее сохранённым профилем продавца");
+      }
+      await chrome.storage.local.set({ sellerProfileContext: profile });
+      return { ok: true };
+    })().then(sendResponse).catch((error) => sendResponse({ ok: false, error: String(error) }));
+    return true;
+  }
+
   if (message?.type === "status") {
     Promise.all([isEnabled(), getRecord()]).then(([enabled, record]) => {
-      sendResponse({ enabled, attempted: record.attempted.length, queued: Object.keys(record.queued).length, limit: null, unlimited: true, day: record.day });
+      sendResponse({ enabled, attempted: record.attempted.length, queued: Object.keys(record.queued).length, day: record.day });
     });
     return true;
   }
@@ -162,7 +183,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (!/^\d+$/.test(id)) return { queued: false, reason: "invalid id" };
       const record = await getRecord();
       if (record.attempted.includes(id) || record.queued[id]) return { queued: false, reason: "duplicate" };
-      if (record.attempted.length + Object.keys(record.queued).length >= DAILY_LIMIT) return { queued: false, reason: "daily limit" };
       const seconds = 60;
       record.queued[id] = {
         url: `https://kwork.ru/projects/${id}/view`,

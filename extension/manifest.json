@@ -15,7 +15,7 @@
     "default_popup": "popup.html"
   },
   "content_scripts": [{
-    "matches": ["https://kwork.ru/projects*", "https://www.kwork.ru/projects*", "https://kwork.ru/new_offer*", "https://www.kwork.ru/new_offer*"],
+    "matches": ["https://kwork.ru/projects*", "https://www.kwork.ru/projects*", "https://kwork.ru/new_offer*", "https://www.kwork.ru/new_offer*", "https://kwork.ru/user/*", "https://www.kwork.ru/user/*"],
     "js": ["content.js"],
     "run_at": "document_idle"
   }]

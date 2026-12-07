@@ -47,6 +47,35 @@ function budgetFromText(text) {
   return { desiredPrice: number(desired), maxPrice: number(maximum) };
 }
 
+async function captureSellerProfile() {
+  const { enabled } = await chrome.storage.local.get("enabled");
+  if (enabled !== true) return;
+  const skillsSelector = "#app-profile > div > div.user-page-wrap > div.kw-wrapper.overflow-visible > div.user-page-head.user-col-container > div.user-col.user-col-left > div.user-col-about > div.user-skills > div.user-skills__items";
+  const aboutSelector = "#app-profile > div > div.user-page-wrap > div.kw-wrapper.overflow-visible > div.user-page-head.user-col-container > div.user-col.user-col-left > div.user-col-about > div.user-about-me.m-text-left.word-break-word";
+  let skillsElement;
+  let aboutElement;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    skillsElement = document.querySelector(skillsSelector) || document.querySelector("#app-profile .user-skills__items");
+    aboutElement = document.querySelector(aboutSelector) || document.querySelector("#app-profile .user-about-me");
+    if (skillsElement || aboutElement) break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  const skillsText = skillsElement?.innerText || "";
+  const aboutText = aboutElement?.innerText || "";
+  const profile = {
+    username: decodeURIComponent(location.pathname.split("/").filter(Boolean).at(-1) || ""),
+    skills: skillsText.replace(/\s+/g, " ").trim().slice(0, 2000),
+    about: aboutText.replace(/\s+/g, " ").trim().slice(0, 3000)
+  };
+  if (!profile.skills && !profile.about) {
+    console.warn("Kwork Assistant: не нашёл навыки или описание в профиле.");
+    return;
+  }
+  const result = await chrome.runtime.sendMessage({ type: "storeSellerProfile", profile });
+  if (result?.ok) console.info("Kwork Assistant: навыки профиля сохранены для генерации откликов.");
+  else console.warn("Kwork Assistant: профиль не сохранён", result?.error || "нет ответа");
+}
+
 async function sendProjectDetails() {
   const match = location.pathname.match(PROJECT_LINK);
   if (!match) return;
@@ -183,7 +212,7 @@ async function fillOffer() {
   } : null;
   if (!id) return { ok: false, message: "В адресе формы не найден номер проекта." };
   const saved = await chrome.runtime.sendMessage({ type: "getOffer", id });
-  let offer = saved?.offer?.promptVersion === 4 ? saved.offer : null;
+  let offer = saved?.offer?.promptVersion === 5 ? saved.offer : null;
   if (!offer) {
     const projectCard = document.querySelector("#app-new-offer .want-card, #app-want-page .want-card, .want-card");
     const pageText = (projectCard?.innerText || document.querySelector("main")?.innerText || document.body.innerText || "").trim();
@@ -252,6 +281,8 @@ if (location.pathname === "/projects" || location.pathname === "/projects/") {
   if (location.pathname === "/projects") setTimeout(scanProjects, 1500);
 } else if (PROJECT_LINK.test(location.pathname)) {
   sendProjectDetails().catch(() => {});
+} else if (/^\/user\/[^/]+\/?$/.test(location.pathname)) {
+  captureSellerProfile().catch((error) => console.warn("Kwork Assistant: ошибка чтения профиля", error));
 } else if (location.pathname === "/new_offer") {
   setTimeout(() => {
     fillOffer().then((result) => {
