@@ -36,11 +36,13 @@ type pageData struct {
 }
 
 type offerRequest struct {
-	ProjectID    string `json:"projectId"`
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	DesiredPrice int    `json:"desiredPrice"`
-	MaxPrice     int    `json:"maxPrice"`
+	ProjectID     string `json:"projectId"`
+	Title         string `json:"title"`
+	Description   string `json:"description"`
+	DesiredPrice  int    `json:"desiredPrice"`
+	MaxPrice      int    `json:"maxPrice"`
+	ProfileSkills string `json:"profileSkills"`
+	ProfileAbout  string `json:"profileAbout"`
 }
 type offerResponse struct {
 	ProjectID string `json:"projectId"`
@@ -125,7 +127,7 @@ func (h *handler) generateOffer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Не хватает данных проекта", http.StatusBadRequest)
 		return
 	}
-	if len(input.Title) > 500 || len(input.Description) > 12000 {
+	if len(input.Title) > 500 || len(input.Description) > 12000 || len(input.ProfileSkills) > 8000 || len(input.ProfileAbout) > 12000 {
 		http.Error(w, "Описание проекта слишком длинное", http.StatusBadRequest)
 		return
 	}
@@ -138,7 +140,7 @@ func (h *handler) generateOffer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	draft, err := h.generator.GenerateOffer(r.Context(), input.Title, input.Description)
+	draft, err := h.generator.GenerateOffer(r.Context(), input.Title, input.Description, input.ProfileSkills, input.ProfileAbout)
 	if err != nil {
 		log.Printf("offer generation error for project %s: %v", input.ProjectID, err)
 		http.Error(w, "Не удалось подготовить безопасный отклик", http.StatusBadGateway)
