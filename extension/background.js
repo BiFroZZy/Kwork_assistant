@@ -1,6 +1,6 @@
 const API = "http://127.0.0.1:8080";
 const REFRESH_ALARM = "kwork-refresh-projects";
-const OFFER_PROMPT_VERSION = 5;
+const OFFER_PROMPT_VERSION = 6;
 let cachedKeywords = null;
 let minimumProjectBudget = 2000;
 let keywordsLoadedAt = 0;

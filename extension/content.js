@@ -183,7 +183,7 @@ async function chooseDeadline(input, days) {
   }
 
   const available = options.map((option) => ({ option, days: daysInOption(option.innerText || option.textContent || "") }))
-    .filter((entry) => entry.days >= 10 && entry.days <= 14);
+    .filter((entry) => entry.days >= 7 && entry.days <= 21);
   available.sort((a, b) => Math.abs(a.days - days) - Math.abs(b.days - days));
   if (!available.length) return false;
   available[0].option.click();
@@ -222,7 +222,7 @@ async function fillOffer() {
   } : null;
   if (!id) return { ok: false, message: "В адресе формы не найден номер проекта." };
   const saved = await chrome.runtime.sendMessage({ type: "getOffer", id });
-  let offer = saved?.offer?.promptVersion === 5 ? saved.offer : null;
+  let offer = saved?.offer?.promptVersion === 6 ? saved.offer : null;
   if (!offer) {
     const projectCard = document.querySelector("#app-new-offer .want-card, #app-want-page .want-card, .want-card");
     const pageText = (projectCard?.innerText || document.querySelector("main")?.innerText || document.body.innerText || "").trim();
@@ -283,7 +283,7 @@ async function fillOffer() {
     return { ok: false, message: "Цена вне диапазона формы; отправка остановлена." };
   }
   if (!await chooseDeadline(deadline, offer.days)) {
-    return { ok: false, message: "Не нашёл срок 10–14 дней в списке. Ничего не отправлено." };
+    return { ok: false, message: "Не нашёл срок 7–21 день в списке Kwork. Ничего не отправлено." };
   }
   await new Promise((resolve) => setTimeout(resolve, 600));
   return { ok: true, message: "Форма заполнена рабочим черновиком; отклик не отправлен." };
