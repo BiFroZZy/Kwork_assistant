@@ -191,6 +191,17 @@ async function chooseDeadline(input, days) {
   return true;
 }
 
+function chooseFullPayment() {
+  const selector = "#app-new-offer > div.new-offer-view\\.kw-wrapper > div > div.offer-individual.modal-individual-offer > div.offer-custom > div.offer-payment-type.mb24 > div.offer-payment-type__items > div:nth-child(1)";
+  const option = document.querySelector(selector)
+    || [...document.querySelectorAll(".offer-payment-type__items > div")]
+      .find((element) => /целиком,?\s*когда заказ выполнен/i.test(element.innerText || element.textContent || ""));
+  if (!option || option.getClientRects().length === 0) return false;
+  option.scrollIntoView({ block: "center" });
+  option.click();
+  return true;
+}
+
 async function fillOffer() {
   const { enabled } = await chrome.storage.local.get("enabled");
   if (enabled !== true) return { ok: false, message: "Расширение выключено; автозаполнение остановлено." };
@@ -201,6 +212,11 @@ async function fillOffer() {
   }
 
   const visible = (element) => element.getClientRects().length > 0;
+  if (!chooseFullPayment()) {
+    return { ok: false, message: "Не нашёл вариант оплаты «Целиком, когда заказ выполнен». Ничего не отправлено." };
+  }
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
   const areas = [...document.querySelectorAll("textarea")].filter(visible);
   const proposalField = document.querySelector('textarea[name="description"]') || areas.find((area) => /описан|решать задачу|напишите/i.test(findLabelFor(area))) || areas[0];
   const proposalEditor = proposalField?.closest(".trumbowyg-box")?.querySelector('.trumbowyg-editor[contenteditable="true"]');
